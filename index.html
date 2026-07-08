@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>웨이브 스킵 & 역산 통합 계산기</title>
+    <style>
+        body { font-family: 'Malgun Gothic', sans-serif; padding: 30px; background-color: #f5f6fa; color: #333; display: flex; flex-direction: column; align-items: center; }
+        .container { width: 100%; max-width: 450px; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        h2 { text-align: center; margin-bottom: 25px; color: #2c3e50; font-size: 22px; border-bottom: 2px solid #f1f2f6; padding-bottom: 10px; }
+        .input-group { margin-bottom: 18px; }
+        .input-group label { display: block; margin-bottom: 8px; font-weight: bold; font-size: 14px; }
+        .input-group input { width: 100%; padding: 12px; box-sizing: border-box; border: 1px solid #ddd; border-radius: 6px; font-size: 16px; }
+        button { width: 100%; padding: 14px; color: white; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn-blue { background-color: #3498db; }
+        .btn-blue:hover { background-color: #2980b9; }
+        .btn-purple { background-color: #9b59b6; }
+        .btn-purple:hover { background-color: #8e44ad; }
+        .result-box { margin-top: 25px; padding: 18px; border-radius: 6px; background-color: #f8f9fa; display: none; line-height: 1.7; font-size: 14px; max-height: 400px; overflow-y: auto; }
+        .border-blue { border-left: 5px solid #3498db; }
+        .border-purple { border-left: 5px solid #9b59b6; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>시작 시점 ➡️ 몇 웹 스킵 가능?</h2>
+    <div class="input-group">
+        <label for="waveInput">완벽하게 잡은 현재 웨이브 (세탁 시점)</label>
+        <input type="number" id="waveInput" placeholder="예: 140" min="0">
+    </div>
+    <div class="input-group">
+        <label for="mobInput">스킵 시작 시 남은 몹 수 (초기 몹)</label>
+        <input type="number" id="mobInput" placeholder="보통 0" min="0" value="0">
+    </div>
+    <button class="btn-blue" onclick="calculateSkip()">스킵 가능 웨이브 계산하기</button>
+    <div id="result" class="result-box border-blue"></div>
+</div>
+
+<div class="container">
+    <h2>목표 웨이브 ⬅️ 몇 웹 전부터 풀킵?</h2>
+    <div class="input-group">
+        <label for="targetWaveInput">딱 맞춰 도달하고 싶은 목표 웨이브</label>
+        <input type="number" id="targetWaveInput" placeholder="예: 145" min="1">
+    </div>
+    <button class="btn-purple" onclick="calculateReverseSkip()">역산 출발 시점 계산하기</button>
+    <div id="resultReverse" class="result-box border-purple"></div>
+</div>
+
+<script>
+    // 15주기 패턴 데이터
+    const spawnPattern = [29, 5, 9, 8, 16, 13, 19, 13, 22, 21, 22, 30, 34, 28, 34];
+    const limit = 500;
+
+    // 1. 정방향 계산 함수 (현재 -> 미래)
+    function calculateSkip() {
+        const startWave = parseInt(document.getElementById('waveInput').value);
+        let currentMobs = parseInt(document.getElementById('mobInput').value);
+        if (isNaN(startWave) || isNaN(currentMobs)) { alert("올바른 숫자를 입력해주세요!"); return; }
+        
+        let currentWave = startWave; 
+        let logHTML = `<strong>[계산 결과]</strong><br>`;
+        
+        if (currentMobs >= limit) { logHTML += `이미 라인이 터졌습니다.`; showResult('result', logHTML); return; }
+        logHTML += `시작: ${startWave}웹 종료 (남은 몹: ${currentMobs}마리)<br><hr style='border:0; border-top:1px dashed #ddd; margin:10px 0;'>`;
+        
+        while (true) {
+            currentWave += 1;
+            let patternIndex = currentWave % 15;
+            let spawned = spawnPattern[patternIndex];
+            currentMobs += spawned;
+            
+            if (currentMobs >= limit) {
+                let actualSkipCount = currentWave - startWave; // 예: 27웹 - 1웹 = 총 26웨이브
+                
+                logHTML += `<span style="color:#e74c3c;">⚠️ <b>${currentWave}웨이브</b>에서 총 <b>${currentMobs}마리</b>가 되어 <b>스킵 제한(라인 터짐)!</b></span><br>`;
+                logHTML += `👉 결론: <b style="color:#e74c3c;">${currentWave}웨이브에서 스킵 제한이 걸립니다.</b> (총 ${actualSkipCount}웨이브 스킵)`;
+                break;
+            } else { 
+                logHTML += `+ ${currentWave}웹 (${patternIndex === 0 ? 15 : patternIndex}번/+${spawned}마리) ➡️ 누적: ${currentMobs}마리<br>`; 
+            }
+        }
+        showResult('result', logHTML);
+    }
+
+    // 2. 역방향 계산 함수 (목표 -> 과거)
+    function calculateReverseSkip() {
+        const targetWave = parseInt(document.getElementById('targetWaveInput').value);
+        if (isNaN(targetWave) || targetWave <= 0) { alert("올바른 목표 웨이브를 입력해주세요!"); return; }
+
+        let currentWave = targetWave;
+        let totalMobs = 0;
+        let logHTML = `<strong>[역산 결과]</strong><br>`;
+        logHTML += `목표 지점: <b>${targetWave}웨이브</b><br><hr style='border:0; border-top:1px dashed #ddd; margin:10px 0;'>`;
+
+        while (true) {
+            let patternIndex = currentWave % 15;
+            let spawned = spawnPattern[patternIndex];
+
+            if (totalMobs + spawned >= limit) {
+                let actualSkipCount = targetWave - currentWave;
+                
+                logHTML += `<span style="color:#e74c3c;">⚠️ <b>${currentWave}웨이브</b>까지 포함하면 총 <b>${totalMobs + spawned}마리</b>가 되어 스킵 제한이 걸립니다.</span><br><br>`;
+                logHTML += `👉 <b>안전한 출발 시점:</b> <b style="font-size:16px; color:#2ecc71;">${currentWave}웨이브를 완벽히 잡고(세탁 후)</b> 출발해야 합니다.<br>`;
+                logHTML += `👉 <b>총 풀킵 유지 양:</b> <b style="font-size:16px; color:#3498db;">총 ${actualSkipCount}웨이브 동안 풀킵 가능</b>`;
+                break;
+            }
+
+            totalMobs += spawned;
+            logHTML += `- ${currentWave}웹 역산 (${patternIndex === 0 ? 15 : patternIndex}번/ +${spawned}마리) ➡️ 누적 예정: ${totalMobs}마리<br>`;
+            currentWave--;
+
+            if (currentWave < 0) {
+                logHTML += `<br>👉 0웹부터 풀킵해도 ${targetWave}웹까지 총 ${totalMobs}마리밖에 안 쌓입니다. 처음부터 풀킵 가능합니다.`;
+                break;
+            }
+        }
+        showResult('resultReverse', logHTML);
+    }
+
+    function showResult(id, htmlContent) { 
+        const resultDiv = document.getElementById(id); 
+        resultDiv.innerHTML = htmlContent; 
+        resultDiv.style.display = 'block'; 
+    }
+</script>
+</body>
+</html>
